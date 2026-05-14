@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Firebase Training ERP</title>
+
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<!-- Firebase -->
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js"></script>
+</head>
+
+<body class="min-h-screen flex items-center justify-center p-6 bg-gradient-to-br from-slate-950 via-purple-950 to-indigo-950">
+
+<div class="bg-white/10 backdrop-blur-xl border border-white/20 rounded-3xl shadow-2xl p-8 w-full max-w-5xl text-white">
+
+<!-- HEADER -->
+<div class="flex justify-between items-center mb-6">
+
+<h1 class="text-3xl font-bold">🚀 Firebase ERP Pro</h1>
+
+<div class="flex gap-3">
+
+<button onclick="downloadAdminExcel()" class="bg-emerald-500 px-4 py-2 rounded-xl">
+⬇ Excel
+</button>
+
+<button onclick="openAdminLogin()" class="bg-yellow-400 text-black px-4 py-2 rounded-xl font-bold">
+🔐 Admin
+</button>
+
+</div>
+</div>
+
+<!-- STEP 1 -->
+<div id="step1">
+
+<input id="employeeName" placeholder="Employee Name"
+class="w-full p-2 rounded bg-white text-black border mb-3"/>
+
+<button onclick="goStep2()" class="bg-indigo-500 w-full py-3 rounded-xl">
+New Project
+</button>
+
+</div>
+
+<!-- STEP 2 -->
+<div id="step2" class="hidden">
+
+<input id="projectName" placeholder="Project Name"
+class="w-full p-2 rounded bg-white text-black border mb-3"/>
+
+<input id="activityCount" type="number" placeholder="Activities"
+class="w-full p-2 rounded bg-white text-black border mb-3"/>
+
+<button onclick="createActivities()" class="bg-indigo-500 w-full py-3 rounded-xl">
+Create Plan
+</button>
+
+</div>
+
+<!-- STEP 3 -->
+<div id="step3" class="hidden">
+
+<div id="activityBox"></div>
+
+<button onclick="finalSave()" class="bg-indigo-500 w-full py-3 rounded-xl mt-4">
+Save Project
+</button>
+
+<button onclick="resetForm()" class="bg-red-500 w-full py-3 rounded-xl mt-2">
+New Entry
+</button>
+
+</div>
+
+</div>
+
+<!-- ADMIN LOGIN -->
+<div id="adminLogin" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center">
+<div class="bg-white p-6 rounded-xl w-80 text-black">
+
+<input id="adminId" placeholder="Admin ID" class="w-full p-2 border mb-2"/>
+<input id="adminPass" type="password" placeholder="Password" class="w-full p-2 border mb-3"/>
+
+<button onclick="checkAdminLogin()" class="bg-indigo-600 text-white w-full py-2 rounded">
+Login
+</button>
+
+</div>
+</div>
+
+<!-- ADMIN PANEL -->
+<div id="adminPanel" class="hidden mt-6 text-white">
+
+<input id="searchEmp" oninput="loadAdminData()"
+placeholder="Search Employee..."
+class="w-full p-2 mb-3 rounded text-black"/>
+
+<button onclick="downloadAdminExcel()" class="bg-emerald-500 px-3 py-1 rounded mb-3">
+⬇ Download Excel
+</button>
+
+<div id="adminData"></div>
+
+<h2 class="text-xl font-bold mt-6 mb-3">📊 Analytics</h2>
+<canvas id="progressChart"></canvas>
+
+</div>
+
+<!-- DETAIL MODAL -->
+<div id="detailModal"
+class="hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4">
+
+<div class="bg-white text-black w-full max-w-2xl rounded-xl p-6 relative">
+
+<button onclick="closeModal()" class="absolute top-2 right-3 text-red-500 text-xl">✖</button>
+
+<div id="modalContent"></div>
+
+</div>
+</div>
+
+<script>
+
+// ================= FIREBASE INIT =================
+const firebaseConfig = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_AUTH_DOMAIN",
+  projectId: "YOUR_PROJECT_ID",
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+// ================= FLOW =================
+function goStep2(){
+  const emp = document.getElementById("employeeName").value;
+  if(!emp) return alert("Enter Employee Name");
+
+  document.getElementById("step1").classList.add("hidden");
+  document.getElementById("step2").classList.remove("hidden");
+}
+
+// ================= CREATE =================
+function createActivities(){
+
+  const count = Number(document.getElementById("activityCount").value);
+  const box = document.getElementById("activityBox");
+
+  box.innerHTML = "";
+
+  for(let i=0;i<count;i++){
+    box.innerHTML += `
+      <div class="bg-white text-black p-3 rounded mb-2">
+
+        <input class="activityName w-full border p-1 mb-1" placeholder="Activity"/>
+
+        <input type="date" class="startDate w-full border p-1 mb-1"/>
+
+        <input type="date" class="endDate w-full border p-1 mb-1"/>
+
+        <input class="trainerName w-full border p-1 mb-1" placeholder="Trainer"/>
+
+        <input type="number" class="progressPercent w-full border p-1" placeholder="Progress %"/>
+
+      </div>
+    `;
+  }
+
+  document.getElementById("step2").classList.add("hidden");
+  document.getElementById("step3").classList.remove("hidden");
+}
+
+// ================= SAVE FIREBASE =================
+function finalSave(){
+
+  const emp = document.getElementById("employeeName").value;
+  const project = document.getElementById("projectName").value;
+
+  const n = document.querySelectorAll(".activityName");
+  const s = document.querySelectorAll(".startDate");
+  const e = document.querySelectorAll(".endDate");
+  const t = document.querySelectorAll(".trainerName");
+  const p = document.querySelectorAll(".progressPercent");
+
+  let activities = [];
+
+  for(let i=0;i<n.length;i++){
+    activities.push({
+      activityName: n[i].value,
+      startDate: s[i].value,
+      endDate: e[i].value,
+      trainerName: t[i].value,
+      progressPercent: p[i].value || 0
+    });
+  }
+
+  db.collection("trainingRecords").add({
+    employeeName: emp,
+    projectName: project,
+    activities: activities,
+    createdAt: new Date()
+  });
+
+  alert("Saved to Firebase 🚀");
+  resetForm();
+}
+
+// ================= RESET =================
+function resetForm(){
+  location.reload();
+}
+
+// ================= ADMIN LOGIN =================
+function openAdminLogin(){
+  document.getElementById("adminLogin").classList.remove("hidden");
+}
+
+function checkAdminLogin(){
+
+  const id = document.getElementById("adminId").value;
+  const pass = document.getElementById("adminPass").value;
+
+  if(id==="admin" && pass==="1234"){
+    document.getElementById("adminLogin").classList.add("hidden");
+    document.getElementById("adminPanel").classList.remove("hidden");
+
+    loadAdminData();
+    loadChart();
+  }
+}
+
+// ================= DELETE =================
+function deleteRecord(id){
+  db.collection("trainingRecords").doc(id).delete();
+}
+
+// ================= DETAIL =================
+function openDetail(id){
+
+  db.collection("trainingRecords").doc(id).get().then(doc=>{
+
+    const r = doc.data();
+
+    let html = `
+      <h2 class="text-xl font-bold mb-3">${r.employeeName}</h2>
+      <p><b>Project:</b> ${r.projectName}</p>
+      <hr class="my-3"/>
+    `;
+
+    r.activities.forEach((a,i)=>{
+      html += `
+        <div class="border-b py-2">
+          <p>${i+1}. ${a.activityName}</p>
+          <p>${a.trainerName}</p>
+          <p>${a.startDate} → ${a.endDate}</p>
+          <p>${a.progressPercent}%</p>
+        </div>
+      `;
+    });
+
+    document.getElementById("modalContent").innerHTML = html;
+    document.getElementById("detailModal").classList.remove("hidden");
+
+  });
+}
+
+function closeModal(){
+  document.getElementById("detailModal").classList.add("hidden");
+}
+
+// ================= ADMIN LIVE =================
+function loadAdminData(){
+
+  const box = document.getElementById("adminData");
+  const search = document.getElementById("searchEmp").value.toLowerCase();
+
+  db.collection("trainingRecords")
+    .orderBy("createdAt","desc")
+    .onSnapshot(snapshot=>{
+
+      box.innerHTML = "";
+
+      snapshot.forEach(doc=>{
+
+        const r = doc.data();
+
+        if(!r.employeeName.toLowerCase().includes(search)) return;
+
+        box.innerHTML += `
+          <div class="bg-white text-black p-3 rounded mb-2 flex justify-between">
+
+            <b onclick="openDetail('${doc.id}')">
+              ${r.employeeName} → ${r.projectName}
+            </b>
+
+            <button onclick="deleteRecord('${doc.id}')"
+              class="bg-red-500 text-white px-2 py-1 rounded">
+              Delete
+            </button>
+
+          </div>
+        `;
+      });
+
+      loadChart();
+    });
+}
+
+// ================= EXCEL =================
+function downloadAdminExcel(){
+
+  const rows = [];
+
+  db.collection("trainingRecords").get().then(snapshot=>{
+
+    snapshot.forEach(doc=>{
+      const r = doc.data();
+
+      r.activities.forEach(a=>{
+        rows.push({
+          Employee:r.employeeName,
+          Project:r.projectName,
+          Activity:a.activityName,
+          Trainer:a.trainerName,
+          Progress:a.progressPercent+"%"
+        });
+      });
+    });
+
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+
+    XLSX.utils.book_append_sheet(wb, ws, "FirebaseData");
+
+    XLSX.writeFile(wb,"Firebase_Training.xlsx");
+  });
+}
+
+// ================= CHART =================
+let chart;
+
+function loadChart(){
+
+  db.collection("trainingRecords").get().then(snapshot=>{
+
+    let labels=[], values=[];
+
+    snapshot.forEach(doc=>{
+
+      const r = doc.data();
+
+      let total=0;
+
+      r.activities.forEach(a=>{
+        total += Number(a.progressPercent||0);
+      });
+
+      let avg = r.activities.length ? total/r.activities.length : 0;
+
+      labels.push(r.employeeName);
+      values.push(avg);
+    });
+
+    if(chart) chart.destroy();
+
+    chart = new Chart(document.getElementById("progressChart"),{
+      type:"bar",
+      data:{
+        labels:labels,
+        datasets:[{
+          label:"Progress %",
+          data:values,
+          backgroundColor:"purple"
+        }]
+      }
+    });
+
+  });
+}
+
+</script>
+
+</body>
+</html>
